@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMTP Tester</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1d2330; --muted:#6b7280; --border:#dde1e7; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1218; --card:#181c24; --text:#e6e8ec; --muted:#9aa3b2; --border:#2a303c; --accent:#4f8cff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px; display:grid; gap:16px; grid-template-columns:1fr 1fr; }
+  @media (max-width: 820px) { main { grid-template-columns:1fr; } }
+  h1 { grid-column:1/-1; margin:0; font-size:22px; }
+  section { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  section.full { grid-column:1/-1; }
+  h2 { margin:0 0 12px; font-size:15px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
+  textarea { min-height:140px; resize:vertical; font-family: ui-monospace, monospace; }
+  .row { display:grid; grid-template-columns:2fr 1fr; gap:10px; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .check { display:flex; align-items:center; gap:6px; margin-top:10px; color:var(--text); font-size:13px; }
+  .check input { width:auto; }
+  .btns { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  button { padding:9px 16px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button.sec { background:transparent; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .presets { display:flex; gap:6px; flex-wrap:wrap; }
+  .presets button { padding:4px 10px; font-size:12px; background:transparent; color:var(--text); border-color:var(--border); }
+  #status { padding:10px 12px; border-radius:6px; margin-bottom:10px; display:none; }
+  #status.ok { display:block; background:color-mix(in srgb, var(--ok) 15%, transparent); color:var(--ok); }
+  #status.err { display:block; background:color-mix(in srgb, var(--err) 15%, transparent); color:var(--err); }
+  pre { margin:0; padding:12px; background:var(--bg); border:1px solid var(--border); border-radius:6px; max-height:360px; overflow:auto; font-size:12px; white-space:pre-wrap; word-break:break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SMTP Tester</h1>
+
+  <section>
+    <h2>Servidor SMTP</h2>
+    <div class="presets">
+      <button type="button" data-p="smtp.gmail.com,587,starttls">Gmail</button>
+      <button type="button" data-p="smtp.office365.com,587,starttls">Office 365</button>
+      <button type="button" data-p="email-smtp.us-east-1.amazonaws.com,587,starttls">AWS SES</button>
+      <button type="button" data-p="smtp.sendgrid.net,587,starttls">SendGrid</button>
+      <button type="button" data-p="smtp.mailgun.org,587,starttls">Mailgun</button>
+    </div>
+    <div class="row">
+      <div><label>Host</label><input id="host" placeholder="smtp.ejemplo.com"></div>
+      <div><label>Puerto</label><input id="port" type="number" value="587"></div>
+    </div>
+    <label>Seguridad</label>
+    <select id="security">
+      <option value="starttls">STARTTLS (587)</option>
+      <option value="ssl">SSL/TLS (465)</option>
+      <option value="auto">Auto (STARTTLS si está disponible)</option>
+      <option value="none">Ninguna (25)</option>
+    </select>
+    <label>Usuario</label><input id="user" autocomplete="off">
+    <label>Contraseña</label><input id="pass" type="password" autocomplete="new-password">
+    <label class="check"><input type="checkbox" id="allowInsecure"> Aceptar certificados no válidos</label>
+    <label class="check"><input type="checkbox" id="remember"> Recordar configuración en este navegador (sin contraseña)</label>
+    <div class="btns"><button type="button" class="sec" id="verifyBtn">Probar conexión</button></div>
+  </section>
+
+  <section>
+    <h2>Mensaje</h2>
+    <div class="row2">
+      <div><label>De (email)</label><input id="from" placeholder="no-reply@ejemplo.com"></div>
+      <div><label>Nombre remitente</label><input id="fromName"></div>
+    </div>
+    <label>Para (separados por coma)</label><input id="to">
+    <div class="row2">
+      <div><label>CC</label><input id="cc"></div>
+      <div><label>BCC</label><input id="bcc"></div>
+    </div>
+    <label>Reply-To</label><input id="replyTo">
+    <label>Asunto</label><input id="subject" value="Prueba SMTP">
+    <label>Cuerpo</label><textarea id="body">Hola, este es un correo de prueba.</textarea>
+    <label class="check"><input type="checkbox" id="isHtml"> Enviar como HTML</label>
+    <label>Adjuntos</label><input type="file" id="files" multiple>
+    <div class="btns"><button type="button" id="sendBtn">Enviar correo</button></div>
+  </section>
+
+  <section class="full">
+    <h2>Resultado</h2>
+    <div id="status"></div>
+    <pre id="log">Sin actividad todavía.</pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const smtpFields = ['host','port','security','user','allowInsecure'];
+const mailFields = ['from','fromName','to','cc','bcc','replyTo','subject','body','isHtml'];
+
+const val = (id) => $(id).type === 'checkbox' ? $(id).checked : $(id).value.trim();
+const setVal = (id, v) => $(id).type === 'checkbox' ? ($(id).checked = !!v) : ($(id).value = v ?? '');
+
+try {
+  const saved = JSON.parse(localStorage.getItem('smtp-tester') || 'null');
+  if (saved) { [...smtpFields, ...mailFields].forEach(f => f in saved && setVal(f, saved[f])); $('remember').checked = true; }
+} catch {}
+
+function persist() {
+  try {
+    if (!$('remember').checked) return localStorage.removeItem('smtp-tester');
+    const o = {}; [...smtpFields, ...mailFields].forEach(f => o[f] = val(f));
+    localStorage.setItem('smtp-tester', JSON.stringify(o));
+  } catch {}
+}
+
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  const [h, p, s] = b.dataset.p.split(',');
+  setVal('host', h); setVal('port', p); setVal('security', s);
+});
+$('security').onchange = () => {
+  const map = { ssl: 465, starttls: 587, none: 25 };
+  if (map[val('security')]) setVal('port', map[val('security')]);
+};
+
+const smtp = () => ({ host: val('host'), port: val('port'), security: val('security'), user: val('user'), pass: $('pass').value, allowInsecure: val('allowInsecure') });
+
+function show(r) {
+  const s = $('status');
+  s.className = r.ok ? 'ok' : 'err';
+  s.textContent = (r.ok ? '✔ ' : '✖ ') + r.message + (r.code ? ` [${r.code}]` : '');
+  const info = { ...r }; delete info.logs;
+  $('log').textContent = JSON.stringify(info, null, 2) + '\n\n--- Log SMTP ---\n' + (r.logs || []).join('\n');
+}
+
+async function call(url, payload, btn) {
+  persist();
+  btn.disabled = true;
+  $('log').textContent = 'Conectando…'; $('status').className = '';
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    show(await res.json());
+  } catch (e) { show({ ok: false, message: e.message }); }
+  finally { btn.disabled = false; }
+}
+
+const readFile = (f) => new Promise((ok, ko) => {
+  const r = new FileReader();
+  r.onload = () => ok({ name: f.name, data: r.result.split(',')[1] });
+  r.onerror = ko; r.readAsDataURL(f);
+});
+
+$('verifyBtn').onclick = () => {
+  if (!val('host')) return show({ ok: false, message: 'Falta el host' });
+  call('/api/verify', { smtp: smtp() }, $('verifyBtn'));
+};
+$('sendBtn').onclick = async () => {
+  if (!val('host') || !val('from') || !val('to')) return show({ ok: false, message: 'Host, De y Para son obligatorios' });
+  const attachments = await Promise.all([...$('files').files].map(readFile));
+  const mail = {}; mailFields.forEach(f => mail[f] = val(f)); mail.attachments = attachments;
+  call('/api/send', { smtp: smtp(), mail }, $('sendBtn'));
+};
+</script>
+</body>
+</html>
